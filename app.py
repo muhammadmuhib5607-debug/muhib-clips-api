@@ -64,11 +64,11 @@ def base_opts(url=""):
 # Cloud IPs often get a bot check from YouTube on the default client.
 # Trying the other official player clients usually gets through.
 CLIENT_VARIANTS = [
+    {"youtube": {"player_client": ["mweb"]}},   # works with the PO-token provider
     None,
     {"youtube": {"player_client": ["android_vr"]}},
     {"youtube": {"player_client": ["ios"]}},
     {"youtube": {"player_client": ["tv"]}},
-    {"youtube": {"player_client": ["mweb"]}},
     {"youtube": {"player_client": ["web_safari"]}},
 ]
 
