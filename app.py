@@ -70,6 +70,9 @@ CLIENT_VARIANTS = [
     {"youtube": {"player_client": ["ios"]}},
     {"youtube": {"player_client": ["tv"]}},
     {"youtube": {"player_client": ["web_safari"]}},
+    {"youtube": {"player_client": ["web_embedded"]}},
+    {"youtube": {"player_client": ["android"]}},
+    {"youtube": {"player_client": ["tv_downgraded"]}},
 ]
 
 
