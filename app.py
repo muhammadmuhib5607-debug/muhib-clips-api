@@ -35,8 +35,8 @@ def host_allowed(url):
     return any(host == h or host.endswith("." + h) for h in ALLOWED_HOSTS)
 
 
-def base_opts():
-    return {
+def base_opts(url=""):
+    opts = {
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
@@ -51,6 +51,44 @@ def base_opts():
                           "(KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
         },
     }
+    # Browser impersonation helps Instagram/Facebook; it hurts YouTube.
+    if "youtube" not in url and "youtu.be" not in url:
+        try:
+            from yt_dlp.networking.impersonate import ImpersonateTarget
+            opts["impersonate"] = ImpersonateTarget.from_str("chrome")
+        except Exception:
+            pass
+    return opts
+
+
+# Cloud IPs often get a bot check from YouTube on the default client.
+# Trying the other official player clients usually gets through.
+CLIENT_VARIANTS = [
+    None,
+    {"youtube": {"player_client": ["android_vr"]}},
+    {"youtube": {"player_client": ["ios"]}},
+    {"youtube": {"player_client": ["tv"]}},
+    {"youtube": {"player_client": ["mweb"]}},
+    {"youtube": {"player_client": ["web_safari"]}},
+]
+
+
+def extract_with_fallbacks(url, extra_opts, download):
+    last_err = None
+    for variant in CLIENT_VARIANTS:
+        opts = {**base_opts(url), **extra_opts}
+        if variant:
+            opts["extractor_args"] = variant
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                return ydl.extract_info(url, download=download)
+        except Exception as e:
+            last_err = e
+            msg = str(e).lower()
+            # Only keep trying other clients for bot/login style blocks.
+            if not any(k in msg for k in ("bot", "sign in", "login", "403", "forbidden", "unable to download")):
+                raise
+    raise last_err
 
 
 def friendly_error(err):
@@ -127,8 +165,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_info(self, url):
         try:
-            with yt_dlp.YoutubeDL({**base_opts(), "skip_download": True}) as ydl:
-                info = ydl.extract_info(url, download=False)
+            info = extract_with_fallbacks(url, {"skip_download": True}, download=False)
             if info.get("_type") == "playlist" and info.get("entries"):
                 info = next((e for e in info["entries"] if e), info)
             duration = info.get("duration") or 0
@@ -151,7 +188,6 @@ class Handler(BaseHTTPRequestHandler):
         tmp = tempfile.mkdtemp(prefix="muhib-clips-")
         try:
             opts = {
-                **base_opts(),
                 "format": (
                     f"bestvideo[height<={quality}][ext=mp4]+bestaudio[ext=m4a]/"
                     f"best[height<={quality}][ext=mp4]/best[height<={quality}]/best"
@@ -161,8 +197,7 @@ class Handler(BaseHTTPRequestHandler):
                 "max_filesize": MAX_FILESIZE,
                 "concurrent_fragment_downloads": 4,
             }
-            with yt_dlp.YoutubeDL(opts) as ydl:
-                info = ydl.extract_info(url, download=True)
+            info = extract_with_fallbacks(url, opts, download=True)
             duration = info.get("duration") or 0
             if duration > MAX_DURATION:
                 self.send_json(422, {"ok": False, "error": "Video is longer than 2 hours. Upload a shorter part instead."})
