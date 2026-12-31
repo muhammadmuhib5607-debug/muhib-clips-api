@@ -135,7 +135,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path in ("/", "/health"):
-            self.send_json(200, {"ok": True, "service": "Muhib Clips link resolver"})
+            pot = False
+            try:
+                import urllib.request
+                with urllib.request.urlopen("http://127.0.0.1:4416/ping", timeout=3) as r:
+                    pot = r.status == 200
+            except Exception:
+                pot = False
+            self.send_json(200, {"ok": True, "service": "Muhib Clips link resolver",
+                                 "yt_dlp": yt_dlp.version.__version__, "pot_provider": pot})
         else:
             self.send_json(404, {"ok": False, "error": "Not found"})
 
@@ -179,7 +187,7 @@ class Handler(BaseHTTPRequestHandler):
                 "tooLong": duration > MAX_DURATION,
             })
         except Exception as e:
-            self.send_json(422, {"ok": False, "error": friendly_error(e)})
+            self.send_json(422, {"ok": False, "error": friendly_error(e), "detail": str(e)[:400]})
 
     def handle_download(self, url, quality):
         if not download_lock.acquire(timeout=120):
@@ -224,7 +232,7 @@ class Handler(BaseHTTPRequestHandler):
             pass
         except Exception as e:
             try:
-                self.send_json(422, {"ok": False, "error": friendly_error(e)})
+                self.send_json(422, {"ok": False, "error": friendly_error(e), "detail": str(e)[:400]})
             except Exception:
                 pass
         finally:
